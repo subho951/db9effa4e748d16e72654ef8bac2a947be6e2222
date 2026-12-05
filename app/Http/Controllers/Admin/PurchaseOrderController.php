@@ -43,6 +43,58 @@ class PurchaseOrderController extends Controller
             echo $this->admin_after_login_layout($title,$page_name,$data);
         }
     /* list */
+    public function email(Request $request, $id)
+    {
+        $orderId = Helper::decoded($id);
+        abort_unless(ctype_digit($orderId), 404);
+        $order = PurchaseOrder::where('status', '!=', 3)->findOrFail($orderId);
+
+        if ($request->isMethod('post')) {
+            $validated = $request->validate([
+                'email' => 'required|email:rfc|max:254',
+                'cc' => 'nullable|email:rfc|max:254',
+                'subject' => 'required|string|max:255|not_regex:/[\r\n]/',
+                'message' => 'required|string|max:10000',
+            ]);
+
+            try {
+                $attachment = $order->invoice_file
+                    ? public_path('uploads/purchase-order/'.basename($order->invoice_file))
+                    : null;
+                if (!$attachment || !is_file($attachment) || !is_readable($attachment) || filesize($attachment) === 0) {
+                    $attachment = $this->generatePurchaseOrderPdf($order->id);
+                }
+
+                if (!$this->sendMail(
+                    $validated['email'],
+                    $validated['subject'],
+                    nl2br(e($validated['message'])),
+                    $attachment,
+                    $validated['cc'] ?? ''
+                )) {
+                    throw new \RuntimeException('Purchase order email transport failed.');
+                }
+            } catch (\Exception $exception) {
+                report($exception);
+                return redirect()->back()->withInput()
+                    ->with('error_message', 'The purchase order email could not be sent. Please try again.');
+            }
+
+            return redirect('admin/purchase-orders/list')->with('success_message', 'Purchase order email sent.');
+        }
+
+        $template = (string) GeneralSetting::whereKey(1)->value('email_template_contactus');
+        $template = preg_replace('/<br\s*\/?\s*>|<\/p>/i', "\n", $template);
+        $message = trim(html_entity_decode(strip_tags($template), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+
+        return $this->admin_after_login_layout('Email Purchase Order', 'purchase-order.email', [
+            'module' => $this->data,
+            'order' => $order,
+            'email' => Supplier::whereKey($order->supplier_id)->value('email'),
+            'message' => $message,
+        ]);
+    }
+
     /* add */
         public function add(Request $request){
             $data['module']           = $this->data;
@@ -50,17 +102,18 @@ class PurchaseOrderController extends Controller
                 $postData = $request->all();
                 $rules = [
                     'order_date'                        => 'required',
-                    'delivery_id'                       => 'required',
+                    'delivery_id'                       => 'required|integer',
                     'supplier_id'                       => 'required',
-                    's_street_address1'                 => 'required',
-                    's_street_address2'                 => 'required',
-                    's_city'                            => 'required',
-                    's_state'                           => 'required',
-                    's_postcode'                        => 'required',
-                    's_country'                         => 'required',
                     'currency_symbol'                   => 'required|string|max:3',
                 ];
                 if($this->validate($request, $rules)){
+                    $getDeliveryLocation = DeliveryLocation::select('id', 'name', 'address', 'phone')
+                        ->where('status', 1)->find($postData['delivery_id']);
+                    if (!$getDeliveryLocation) {
+                        return redirect()->back()->withInput()
+                            ->withErrors(['delivery_id' => 'Select an active delivery location.']);
+                    }
+
                     if(!$this->itemsBelongToSupplier($postData['item_id'] ?? [], $postData['supplier_id'])){
                         return redirect()->back()->withInput()->with('error_message', 'Only products from the selected supplier can be added to this purchase order !!!');
                     }
@@ -80,7 +133,6 @@ class PurchaseOrderController extends Controller
                     /* purchase order no generate */
 
                     $getSupplier              = Supplier::select('id', 'name', 'phone', 'b_street_address1', 'b_street_address2', 'b_city', 'b_state', 'b_postcode', 'b_country')->where('id', '=', $postData['supplier_id'])->first();
-                    $getDeliveryLocation      = DeliveryLocation::select('id', 'name', 'address', 'phone')->where('id', '=', $postData['delivery_id'])->first();
 
                     $fields = [
                         'sl_no'                         => $next_sl_no,
@@ -89,16 +141,16 @@ class PurchaseOrderController extends Controller
                         'supplier_name'                 => (($getSupplier)?$getSupplier->name:''),
                         'supplier_phone'                => (($getSupplier)?$getSupplier->phone:''),
                         'supplier_address'              => (($getSupplier)?$getSupplier->b_street_address1 . ' ' . $getSupplier->b_street_address2 . ' ' . $getSupplier->b_city . ' ' . $getSupplier->b_state . ' ' . $getSupplier->b_postcode . ' ' . $getSupplier->b_country:''),
-                        's_street_address1'             => $postData['s_street_address1'],
-                        's_street_address2'             => $postData['s_street_address2'],
-                        's_city'                        => $postData['s_city'],
-                        's_state'                       => $postData['s_state'],
-                        's_postcode'                    => $postData['s_postcode'],
-                        's_country'                     => $postData['s_country'],
-                        'delivery_id'                   => $postData['delivery_id'],
-                        'delivery_name'                 => (($getDeliveryLocation)?$getDeliveryLocation->name:''),
-                        'delivery_phone'                => (($getDeliveryLocation)?$getDeliveryLocation->phone:''),
-                        'delivery_address'              => (($getDeliveryLocation)?$getDeliveryLocation->address:''),
+                        's_street_address1'             => '',
+                        's_street_address2'             => '',
+                        's_city'                        => '',
+                        's_state'                       => '',
+                        's_postcode'                    => '',
+                        's_country'                     => '',
+                        'delivery_id'                   => $getDeliveryLocation->id,
+                        'delivery_name'                 => $getDeliveryLocation->name,
+                        'delivery_phone'                => $getDeliveryLocation->phone,
+                        'delivery_address'              => $getDeliveryLocation->address,
                         'order_date'                    => $postData['order_date'],
                         'order_time'                    => date('Y-m-d'),
                         'currency_symbol'               => $this->normalizeCurrencySymbol($postData['currency_symbol'] ?? '$'),
@@ -167,7 +219,6 @@ class PurchaseOrderController extends Controller
                                                 ->orderBy('name', 'ASC')
                                                 ->get();
             }
-            $data['couns']                  = Country::select('country', 'currency_name', 'currency_code')->where('status', '=', 1)->orderBy('country', 'ASC')->get();
             $data['prefillItems']           = $prefillItems;
             $data['prefillSupplierId']      = $prefillSupplierId;
             $data['selectedSupplierId']     = $selectedSupplierId;
@@ -222,12 +273,12 @@ class PurchaseOrderController extends Controller
                         'supplier_name'                 => (($getSupplier)?$getSupplier->name:''),
                         'supplier_phone'                => (($getSupplier)?$getSupplier->phone:''),
                         'supplier_address'              => (($getSupplier)?$getSupplier->b_street_address1 . ' ' . $getSupplier->b_street_address2 . ' ' . $getSupplier->b_city . ' ' . $getSupplier->b_state . ' ' . $getSupplier->b_postcode . ' ' . $getSupplier->b_country:''),
-                        's_street_address1'             => $postData['s_street_address1'],
-                        's_street_address2'             => $postData['s_street_address2'],
-                        's_city'                        => $postData['s_city'],
-                        's_state'                       => $postData['s_state'],
-                        's_postcode'                    => $postData['s_postcode'],
-                        's_country'                     => $postData['s_country'],
+                        's_street_address1'             => $request->input('s_street_address1', $data['row']->s_street_address1),
+                        's_street_address2'             => $request->input('s_street_address2', $data['row']->s_street_address2),
+                        's_city'                        => $request->input('s_city', $data['row']->s_city),
+                        's_state'                       => $request->input('s_state', $data['row']->s_state),
+                        's_postcode'                    => $request->input('s_postcode', $data['row']->s_postcode),
+                        's_country'                     => $request->input('s_country', $data['row']->s_country),
                         'delivery_id'                   => $postData['delivery_id'],
                         'delivery_name'                 => (($getDeliveryLocation)?$getDeliveryLocation->name:''),
                         'delivery_phone'                => (($getDeliveryLocation)?$getDeliveryLocation->phone:''),
@@ -587,8 +638,11 @@ class PurchaseOrderController extends Controller
         $dompdf->render();
         $output                         = $dompdf->output();
         $filename                       = $po_no.'.pdf';
-        $pdfFilePath                    = 'public/uploads/purchase-order/' . $filename;
-        file_put_contents($pdfFilePath, $output);
+        $pdfFilePath                    = public_path('uploads/purchase-order/' . $filename);
+        if (file_put_contents($pdfFilePath, $output, LOCK_EX) !== strlen($output)) {
+            throw new \RuntimeException('Could not save the purchase order PDF.');
+        }
         PurchaseOrder::where('id', '=', $id)->update(['invoice_file' => $filename]);
+        return $pdfFilePath;
     }
 }

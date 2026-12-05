@@ -15,6 +15,11 @@ use Hash;
 use DB;
 class CustomerController extends Controller
 {
+    private const ORDER_MODES = [
+        'pickup' => ['Pickup', 'pickup_phone'],
+        'delivery' => ['Deliver', 'delivery_phone'],
+    ];
+
     public function __construct()
     {        
         $this->data = array(
@@ -29,48 +34,61 @@ class CustomerController extends Controller
             $data['module']                 = $this->data;
             $title                          = $this->data['title'].' List';
             $page_name                      = 'customer.list';
-            $data['rows1']                  = Order::select('delivery_mode', 'customer_tag', 'pickup_name', 'pickup_email', 'pickup_phone', 'customer_name', 'customer_phone', 'customer_email')
-                                                ->where('status', '=', 5)
-                                                ->where('delivery_mode', '=', 'Pickup')
-                                                ->groupBy('pickup_phone')
-                                                ->orderBy('id', 'DESC')
-                                                ->get();
-            $data['rows2']                  = Order::select('delivery_mode', 'customer_tag', 'delivery_name', 'delivery_phone', 'delivery_email', 'delivery_address', 'delivery_suburb', 'delivery_state', 'delivery_postcode', 'customer_name', 'customer_phone', 'customer_email')
-                                                ->where('status', '=', 5)
-                                                ->where('delivery_mode', '=', 'Deliver')
-                                                ->groupBy('delivery_phone')
-                                                ->orderBy('id', 'DESC')
-                                                ->get();
+            $data['rows1']                  = $this->customersByMode('pickup');
+            $data['rows2']                  = $this->customersByMode('delivery');
             echo $this->admin_after_login_layout($title,$page_name,$data);
         }
     /* list */
-    /* customer orders */
-        public function customerOrders($customer_phone){
-            $customer_phone                 = Helper::decoded($customer_phone);
-            $data['module']                 = $this->data;
-            $title                          = $this->data['title'].' Orders List : ' . $customer_phone;
-            $page_name                      = 'customer.order-list';
-            $data['rows1']                   = Order::select('id', 'order_no', 'order_time', 'order_time', 'payment_mode', 'net_amount', 'payment_status', 'payment_date_time', 'payment_amount')
-                                                ->where('customer_phone', '=', $customer_phone)
-                                                ->where('delivery_mode', '=', 'Take')
-                                                ->where('status', '=', 5)
-                                                ->orderBy('id', 'DESC')
-                                                ->get();
-            $data['rows2']                   = Order::select('id', 'pickup_name', 'pickup_email', 'pickup_phone', 'order_no', 'order_time', 'order_time', 'payment_mode', 'net_amount', 'payment_status', 'payment_date_time', 'payment_amount')
-                                                ->where('customer_phone', '=', $customer_phone)
-                                                ->where('delivery_mode', '=', 'Pickup')
-                                                ->where('status', '=', 5)
-                                                ->orderBy('id', 'DESC')
-                                                ->get();
-            $data['rows3']                   = Order::select('id', 'delivery_name', 'delivery_phone', 'delivery_email', 'delivery_address', 'delivery_suburb', 'delivery_state', 'delivery_postcode', 'order_no', 'order_time', 'order_time', 'payment_mode', 'net_amount', 'payment_status', 'payment_date_time', 'payment_amount')
-                                                ->where('customer_phone', '=', $customer_phone)
-                                                ->where('delivery_mode', '=', 'Deliver')
-                                                ->where('status', '=', 5)
-                                                ->orderBy('id', 'DESC')
-                                                ->get();
-            echo $this->admin_after_login_layout($title,$page_name,$data);
+    private function customersByMode(string $mode)
+    {
+        [$deliveryMode, $phoneColumn] = self::ORDER_MODES[$mode];
+        $customers = Order::where('status', 5)
+            ->where('delivery_mode', $deliveryMode)
+            ->selectRaw('MAX(id) as latest_id, MIN(created_at) as customer_created_at, COUNT(*) as order_count')
+            ->groupBy($phoneColumn)
+            ->groupByRaw("CASE WHEN $phoneColumn IS NULL OR TRIM($phoneColumn) = '' THEN id END");
+
+        return Order::joinSub($customers, 'customers', 'orders.id', '=', 'customers.latest_id')
+            ->select('orders.*', 'customers.customer_created_at', 'customers.order_count')
+            ->withCasts(['customer_created_at' => 'datetime'])
+            ->orderByDesc('orders.id')
+            ->get();
+    }
+
+    public function customerOrders($id, ?string $mode = null)
+    {
+        $identifier = Helper::decoded($id);
+        $orders = Order::where('status', 5);
+        $heading = 'Customer Orders';
+
+        if ($mode !== null) {
+            abort_unless(isset(self::ORDER_MODES[$mode]) && ctype_digit($identifier), 404);
+            [$deliveryMode, $phoneColumn] = self::ORDER_MODES[$mode];
+            $orders->where('delivery_mode', $deliveryMode);
+            $customerOrder = (clone $orders)->findOrFail($identifier);
+            $phone = $customerOrder->{$phoneColumn};
+            $heading = ucfirst($mode).' Orders';
+
+            if (trim((string) $phone) === '') {
+                $orders->whereKey($customerOrder->id);
+            } else {
+                $orders->where($phoneColumn, $phone);
+            }
+        } else {
+            abort_if(trim($identifier) === '', 404);
+            $orders->whereIn('delivery_mode', ['Pickup', 'Deliver'])
+                ->where(function ($query) use ($identifier) {
+                    $query->where('customer_phone', $identifier)
+                        ->orWhere(fn ($pickup) => $pickup->where('delivery_mode', 'Pickup')->where('pickup_phone', $identifier))
+                        ->orWhere(fn ($delivery) => $delivery->where('delivery_mode', 'Deliver')->where('delivery_phone', $identifier));
+                });
         }
-    /* customer orders */
+
+        return $this->admin_after_login_layout($heading, 'customer.order-list', [
+            'module' => $this->data,
+            'rows' => $orders->orderByDesc('id')->get(),
+        ]);
+    }
     /* customer orders  details */
         public function orderDetails($order_id){
             $order_id                       = Helper::decoded($order_id);

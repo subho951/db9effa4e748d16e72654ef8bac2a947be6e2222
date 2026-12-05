@@ -123,7 +123,7 @@ class ReportController extends Controller
             return [
                 'sales-by-items' => [
                     'label' => 'Sales by items',
-                    'headers' => ['Item', 'SKU', 'Barcode', 'Quantity sold', 'Total Quantity', 'Sales (Ex. tax)', 'Order discounts', 'Purchase cost'],
+                    'headers' => ['Item', 'SKU', 'Barcode', 'Supplier', 'Category', 'Sold', 'Stock', 'Sales Ex', 'Sales Inc', 'Disc', 'Cost'],
                 ],
                 'sales-transactions' => [
                     'label' => 'Sales Transactions',
@@ -302,6 +302,8 @@ class ReportController extends Controller
 
             $query = DB::table('order_details')
                 ->leftJoin('products', 'order_details.item_id', '=', 'products.id')
+                ->leftJoin('suppliers', 'products.supplier_id', '=', 'suppliers.id')
+                ->leftJoin('product_categories', 'products.category_id', '=', 'product_categories.id')
                 ->whereIn('order_details.order_id', $orderIds);
 
             $search = trim($request->input('report_search', ''));
@@ -321,12 +323,13 @@ class ReportController extends Controller
                 ->selectRaw("COALESCE(NULLIF(products.receipt_short_name, ''), products.name, CONCAT('Product #', order_details.item_id)) as item_name")
                 ->selectRaw("COALESCE(products.sku, '') as sku")
                 ->selectRaw("COALESCE(products.barcode, '') as barcode")
+                ->addSelect('suppliers.name as supplier_name', 'product_categories.name as category_name')
                 ->selectRaw('COALESCE(SUM(CASE WHEN order_details.subtotal >= 0 AND order_details.price >= 0 THEN order_details.qty ELSE 0 END), 0) as quantity_sold')
                 ->selectRaw('COALESCE(MAX(COALESCE(products.shop_stock, 0) + COALESCE(products.warehouse_stock, 0)), 0) as total_quantity')
                 ->selectRaw('COALESCE(SUM(CASE WHEN order_details.subtotal >= 0 AND order_details.price >= 0 THEN (order_details.subtotal - order_details.discount_amount) ELSE 0 END), 0) as sales_inc')
                 ->selectRaw('COALESCE(SUM(CASE WHEN order_details.subtotal >= 0 AND order_details.price >= 0 THEN order_details.discount_amount ELSE 0 END), 0) as order_discounts')
                 ->selectRaw('COALESCE(SUM(CASE WHEN order_details.subtotal >= 0 AND order_details.price >= 0 THEN COALESCE(products.cost_price_ex_tax, products.cost_price_inc_tax, 0) * order_details.qty ELSE 0 END), 0) as purchase_cost')
-                ->groupBy('order_details.item_id', 'products.receipt_short_name', 'products.name', 'products.sku', 'products.barcode')
+                ->groupBy('order_details.item_id', 'products.receipt_short_name', 'products.name', 'products.sku', 'products.barcode', 'suppliers.name', 'product_categories.name')
                 ->orderBy('item_name', 'ASC')
                 ->get();
 
@@ -336,9 +339,12 @@ class ReportController extends Controller
                     $row->item_name,
                     $row->sku,
                     $row->barcode,
+                    $row->supplier_name ?? '',
+                    $row->category_name ?? '',
                     $this->formatQuantity($row->quantity_sold),
                     $this->formatQuantity($row->total_quantity),
                     $this->formatMoney($this->amountExTax($row->sales_inc)),
+                    $this->formatMoney($row->sales_inc),
                     $this->formatMoney($row->order_discounts),
                     $this->formatMoney($row->purchase_cost),
                 ];

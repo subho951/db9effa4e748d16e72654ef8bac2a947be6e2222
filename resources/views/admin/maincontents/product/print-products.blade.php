@@ -2,75 +2,82 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Print-Products</title>
+    <title>Shelf Tickets</title>
     <style>
-        *{
+        @page {
+            size: A4 portrait;
             margin: 0;
-            padding: 0;
-            box-sizing: border-box;
         }
+
         body {
-            font-family: Arial, sans-serif;
+            margin: 0;
+            font-family: Helvetica, sans-serif;
         }
 
-        /* h4{
-            margin-bottom: 2px;
-        } */
-        .main{
-            width: 770px;
-            margin: auto;
-        }
         .label-sheet {
-            display: grid;
-            grid-template-columns: repeat(5, 1fr);
-            grid-template-rows: repeat(13, auto);
-            /* gap: 5px; */
-            background: white;
+            position: relative;
+            height: 287mm;
         }
-        .label {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            border: 1px solid #ccc;
-            padding: 5px;
-            width: 150px;
-            height: 80px;
-            background: white;
-            margin: 2px 3px;
-            border-radius: 3px;
-        }
-        .label img {
-            width: 38.1mm;
-            height: 21.1mm;
-        }
-        @media print {
-            @page {
-                margin: 5px; /* Removes default browser margins */
-            }
 
-            /* Hide elements that are not needed in print */
-            header, footer, nav, aside {
-                display: none;
-            }
-            .print-button {
-                display: none;
-            }
+        .label-sheet + .label-sheet {
+            page-break-before: always;
+        }
+
+        .label {
+            position: absolute;
+            width: 108pt;
+            height: 60pt;
+            text-align: center;
+        }
+
+        .label-content {
+            margin: 0.7mm;
+            border: 0.35pt solid #777;
+            height: 19.3mm;
+            overflow: hidden;
+        }
+
+        .price {
+            margin: 1mm 1mm 0;
+            font-size: 25pt;
+            font-weight: bold;
+            line-height: 28pt;
+            white-space: nowrap;
+        }
+
+        .name {
+            margin: 0 1mm;
+            font-size: 9pt;
+            line-height: 10pt;
+            overflow-wrap: break-word;
         }
     </style>
 </head>
 <body>
-    <!-- <button class="print-button" onclick="window.print();" style="background: #eee; border: 1px solid #ccc; padding: 7px 13px; text-transform: uppercase; margin: auto;">Print</button> -->
-    <div class="main">
+    @php
+        // The Avery L7651 Word template measures positions in twips (20 per point).
+        $columns = 5;
+        $rows = 13;
+        $left = 274;
+        $top = 617;
+        $columnPitch = 2303;
+        $rowPitch = 1200;
+    @endphp
+    @foreach(array_chunk($products, $columns * $rows) as $sheet)
         <div class="label-sheet">
-            <?php if(!empty($products)){ foreach($products as $product){?>
-                <div class="label">
-                    <span style="font-size: 50px;"><?=$product['price']?></span>
-                    <span><?=$product['name']?></span>
+            @foreach($sheet as $index => $product)
+                @php
+                    $x = ($left + ($index % $columns) * $columnPitch) / 20;
+                    $y = ($top + intdiv($index, $columns) * $rowPitch) / 20;
+                @endphp
+                <div class="label" style="left: {{ $x }}pt; top: {{ $y }}pt;">
+                    <div class="label-content">
+                        <div class="price">{{ $product['price'] }}</div>
+                        <div class="name">{{ $product['name'] }}</div>
+                    </div>
                 </div>
-            <?php } }?>
+            @endforeach
         </div>
-    </div>
+    @endforeach
 </body>
 </html>

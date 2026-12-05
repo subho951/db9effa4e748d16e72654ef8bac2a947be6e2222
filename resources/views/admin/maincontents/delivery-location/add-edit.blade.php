@@ -5,12 +5,10 @@ $controllerRoute                = $module['controller_route'];
 <script>
    let autocomplete;
    let address1Field;
-   let address2Field;
    let postalField;
    
    function initAutocomplete() {
    address1Field = document.querySelector("#address");
-   address2Field = document.querySelector("#street_no");
    postalField = document.querySelector("#zipcode");
    autocomplete = new google.maps.places.Autocomplete(address1Field, {
    componentRestrictions: { country: ["aus"] },
@@ -23,7 +21,9 @@ $controllerRoute                = $module['controller_route'];
    
    function fillInAddress() {
    const place = autocomplete.getPlace();
-   let address1 = "";
+   if (!place.address_components || !place.geometry) {
+     return;
+   }
    let postcode = "";
    for (const component of place.address_components) {
    const componentType = component.types[0];
@@ -34,10 +34,6 @@ $controllerRoute                = $module['controller_route'];
      }
      case "postal_code_suffix": {
        postcode = `${postcode}-${component.long_name}`;
-       break;
-     }
-     case "street_number": {
-       document.querySelector("#street_no").value = component.long_name;
        break;
      }
      case "route": {
@@ -52,16 +48,12 @@ $controllerRoute                = $module['controller_route'];
        document.querySelector("#state").value = component.short_name;
        break;
      }
-     case "country":
-       document.querySelector("#country").value = component.short_name;
-       break;
     }
    }
    address1Field.value = place.formatted_address;
    postalField.value = postcode;
    document.querySelector("#latitude").value = place.geometry.location.lat();
    document.querySelector("#longitude").value = place.geometry.location.lng();
-   address2Field.focus();
    }
    window.initAutocomplete = initAutocomplete;
 </script>
@@ -80,11 +72,9 @@ $controllerRoute                = $module['controller_route'];
       $email2                        = $row->email2;
       $phone                        = $row->phone;
       $address                      = $row->address;
-      $country                      = $row->country;
       $state                        = $row->state;
       $city                         = $row->city;
       $locality                     = $row->locality;
-      $street_no                    = $row->street_no;
       $zipcode                      = $row->zipcode;
       $latitude                     = $row->latitude;
       $longitude                    = $row->longitude;
@@ -96,11 +86,9 @@ $controllerRoute                = $module['controller_route'];
       $email2                        = '';
       $phone                        = '';
       $address                      = '';
-      $country                      = '';
       $state                        = '';
       $city                         = '';
       $locality                     = '';
-      $street_no                    = '';
       $zipcode                      = '';
       $latitude                     = '';
       $longitude                    = '';
@@ -142,10 +130,6 @@ $controllerRoute                = $module['controller_route'];
                  <input type="hidden" id="latitude" name="latitude" value="<?=$latitude?>" />
                  <input type="hidden" id="longitude" name="longitude" value="<?=$longitude?>" />
               </div>
-              <div class="mb-3 col-md-6">
-                 <label for="country" class="form-label">Country <small class="text-danger">*</small></label>
-                 <input class="form-control" type="text" id="country" name="country" value="<?=$country?>" required />
-              </div>
 
               <div class="mb-3 col-md-6">
                  <label for="state" class="form-label">State <small class="text-danger">*</small></label>
@@ -157,12 +141,8 @@ $controllerRoute                = $module['controller_route'];
               </div>
 
               <div class="mb-3 col-md-6">
-                 <label for="locality" class="form-label">Locality</label>
-                 <input class="form-control" type="text" id="locality" name="locality" value="<?=$locality?>" />
-              </div>
-              <div class="mb-3 col-md-6">
-                 <label for="street_no" class="form-label">Street No.</label>
-                 <input class="form-control" type="text" id="street_no" name="street_no" value="<?=$street_no?>" />
+                 <label for="locality" class="form-label">Location</label>
+                 <input class="form-control" type="text" id="locality" name="locality" value="{{ $locality }}" />
               </div>
 
               <div class="mb-3 col-md-6">

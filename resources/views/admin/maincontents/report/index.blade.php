@@ -457,7 +457,7 @@ $quickSearchPlaceholder = [
                 <?php if(count($reportRows)>0){ foreach($reportRows as $row){?>
                   <tr>
                     <?php foreach($row as $cell){?>
-                      <td><?=$cell?></td>
+                      <td><?= $activeReport === 'sales-by-items' ? e($cell) : $cell ?></td>
                     <?php }?>
                   </tr>
                 <?php } } else {?>

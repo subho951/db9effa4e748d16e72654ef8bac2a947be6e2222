@@ -9,6 +9,8 @@ $prefillSupplierId              = $prefillSupplierId ?? '';
 $selectedSupplierId             = $selectedSupplierId ?? $prefillSupplierId;
 $supplierProducts               = $supplierProducts ?? collect();
 $hasPrefillItems                = (count($prefillItems) > 0);
+$hasLegacyShippingAddress       = $row && ($row->s_street_address1 || $row->s_street_address2 || $row->s_city
+                                           || $row->s_state || $row->s_postcode || $row->s_country);
 ?>
 <style>
   .invoice-footer span {
@@ -63,12 +65,6 @@ $hasPrefillItems                = (count($prefillItems) > 0);
       $delivery_id          = '';
       $supplier_id          = $selectedSupplierId;
 
-      $s_street_address1    = '';
-      $s_street_address2    = '';
-      $s_city               = '';
-      $s_state              = '';
-      $s_postcode           = '';
-      $s_country            = 'Australia';
       $status               = 0;
       $uId                  = '';
 
@@ -129,39 +125,41 @@ $hasPrefillItems                = (count($prefillItems) > 0);
                 </div>
               </div>
 
-              <h5 class="mt-3">Shipping Details</h5>
-              <div class="mb-3 col-md-6">
-                <label for="s_street_address1" class="form-label">Street Address 1 <small class="text-danger">*</small></label>
-                <input class="form-control" type="text" id="s_street_address1" name="s_street_address1" value="<?= $s_street_address1 ?>" />
-              </div>
-              <div class="mb-3 col-md-6">
-                <label for="s_street_address2" class="form-label">Street Address 2</label>
-                <input class="form-control" type="text" id="s_street_address2" name="s_street_address2" value="<?= $s_street_address2 ?>" />
-              </div>
-              <div class="mb-3 col-md-6">
-                <label for="s_city" class="form-label">City <small class="text-danger">*</small></label>
-                <input class="form-control" type="text" id="s_city" name="s_city" value="<?= $s_city ?>" required />
-              </div>
+              <?php if ($hasLegacyShippingAddress) { ?>
+                <h5 class="mt-3">Shipping Details</h5>
+                <div class="mb-3 col-md-6">
+                  <label for="s_street_address1" class="form-label">Street Address 1 <small class="text-danger">*</small></label>
+                  <input class="form-control" type="text" id="s_street_address1" name="s_street_address1" value="<?= $s_street_address1 ?>" />
+                </div>
+                <div class="mb-3 col-md-6">
+                  <label for="s_street_address2" class="form-label">Street Address 2</label>
+                  <input class="form-control" type="text" id="s_street_address2" name="s_street_address2" value="<?= $s_street_address2 ?>" />
+                </div>
+                <div class="mb-3 col-md-6">
+                  <label for="s_city" class="form-label">City <small class="text-danger">*</small></label>
+                  <input class="form-control" type="text" id="s_city" name="s_city" value="<?= $s_city ?>" required />
+                </div>
 
-              <div class="mb-3 col-md-6">
-                <label for="s_state" class="form-label">State <small class="text-danger">*</small></label>
-                <input class="form-control" type="text" id="s_state" name="s_state" value="<?= $s_state ?>" required />
-              </div>
-              <div class="mb-3 col-md-6">
-                <label for="s_postcode" class="form-label">Postcode <small class="text-danger">*</small></label>
-                <input class="form-control" type="text" id="s_postcode" name="s_postcode" value="<?= $s_postcode ?>" required />
-              </div>
-              <div class="mb-3 col-md-6">
-                <label for="s_country" class="form-label">Country <small class="text-danger">*</small></label>
-                <select name="s_country" class="form-select" id="s_country" required>
-                  <option value="" selected>Select Country</option>
-                  <?php if ($couns) {
-                    foreach ($couns as $coun) { ?>
-                      <option value="<?= $coun->country ?>" <?= (($coun->country == $s_country) ? 'selected' : '') ?>><?= $coun->country ?></option>
-                  <?php }
-                  } ?>
-                </select>
-              </div>              
+                <div class="mb-3 col-md-6">
+                  <label for="s_state" class="form-label">State <small class="text-danger">*</small></label>
+                  <input class="form-control" type="text" id="s_state" name="s_state" value="<?= $s_state ?>" required />
+                </div>
+                <div class="mb-3 col-md-6">
+                  <label for="s_postcode" class="form-label">Postcode <small class="text-danger">*</small></label>
+                  <input class="form-control" type="text" id="s_postcode" name="s_postcode" value="<?= $s_postcode ?>" required />
+                </div>
+                <div class="mb-3 col-md-6">
+                  <label for="s_country" class="form-label">Country <small class="text-danger">*</small></label>
+                  <select name="s_country" class="form-select" id="s_country" required>
+                    <option value="" selected>Select Country</option>
+                    <?php if ($couns) {
+                      foreach ($couns as $coun) { ?>
+                        <option value="<?= $coun->country ?>" <?= (($coun->country == $s_country) ? 'selected' : '') ?>><?= $coun->country ?></option>
+                    <?php }
+                    } ?>
+                  </select>
+                </div>
+              <?php } ?>
 
               <div class="mb-3 col-md-6">
                 <label for="delivery_id" class="form-label">Delivery Location <small class="text-danger">*</small></label>
@@ -169,10 +167,13 @@ $hasPrefillItems                = (count($prefillItems) > 0);
                   <option value="" selected>Select Delivery Location</option>
                   <?php if ($deliveryLocations) {
                     foreach ($deliveryLocations as $deliveryLocation) { ?>
-                      <option value="<?= $deliveryLocation->id ?>" <?= (($deliveryLocation->id == $delivery_id) ? 'selected' : '') ?>><?= $deliveryLocation->name ?> | <?= $deliveryLocation->address ?> | <?= $deliveryLocation->phone ?></option>
+                      <option value="<?= $deliveryLocation->id ?>" <?= (($deliveryLocation->id == old('delivery_id', $delivery_id)) ? 'selected' : '') ?>><?= $deliveryLocation->name ?> | <?= $deliveryLocation->address ?> | <?= $deliveryLocation->phone ?></option>
                   <?php }
                   } ?>
                 </select>
+                @error('delivery_id')
+                  <div class="text-danger">{{ $message }}</div>
+                @enderror
               </div>
 
               <div class="mb-3 col-md-6">

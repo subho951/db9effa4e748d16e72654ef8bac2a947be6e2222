@@ -758,6 +758,7 @@ class UserController extends Controller
                 'email_template_forgot_password'        => 'required',
                 'email_template_change_password'        => 'required',
                 'email_template_failed_login'           => 'required',
+                'email_template_purchase_orders'        => 'nullable|string|max:10000',
             ];
             if($this->validate($request, $rules)){
                 $fields = [
@@ -767,7 +768,7 @@ class UserController extends Controller
                     'email_template_forgot_password'                    => $postData['email_template_forgot_password'],
                     'email_template_change_password'                    => $postData['email_template_change_password'],
                     'email_template_failed_login'                       => $postData['email_template_failed_login'],
-                    'email_template_contactus'                          => $postData['email_template_contactus'],
+                    'email_template_contactus'                          => $postData['email_template_purchase_orders'] ?? '',
                 ];
                 GeneralSetting::where('id', '=', 1)->update($fields);
                 return redirect()->back()->with('success_message', 'Email Templates Updated Successfully !!!');

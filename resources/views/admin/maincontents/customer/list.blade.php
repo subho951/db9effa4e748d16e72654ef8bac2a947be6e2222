@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\Order;
 use App\Helpers\Helper;
 
 $controllerRoute = $module['controller_route'];
@@ -47,12 +46,9 @@ $controllerRoute = $module['controller_route'];
                             <td><?= $row->pickup_name ?></td>
                             <td><?= $row->pickup_phone ?></td>
                             <td><?= $row->pickup_email ?></td>
-                            <td><?= date_format(date_create($row->created_at), "M d, Y h:i A") ?></td>
+                            <td>{{ $row->customer_created_at?->format('M d, Y h:i A') ?? '—' }}</td>
                             <td>
-                              <?php
-                              $orderCount = Order::where('pickup_phone', '=', $row->pickup_phone)->where('status', 5)->where('delivery_mode', '=', 'Pickup')->count();
-                              ?>
-                              <a href="<?= url('admin/' . $controllerRoute . '/customer-orders/' . Helper::encoded($row->customer_phone)) ?>" class="btn btn-outline-info btn-sm" title="<?= $module['title'] ?> Orders" target="_blank"><i class="fa fa-list"></i>&nbsp; <?= $orderCount ?> orders</a>
+                              <a href="{{ url('admin/' . $controllerRoute . '/customer-orders/' . Helper::encoded($row->id) . '/pickup') }}" class="btn btn-outline-info btn-sm" title="Pickup Orders" target="_blank" rel="noopener"><i class="fa fa-list"></i>&nbsp; {{ $row->order_count }} orders</a>
                             </td>
                           </tr>
                         <?php }
@@ -91,12 +87,9 @@ $controllerRoute = $module['controller_route'];
                             <td><?= $row->delivery_name ?></td>
                             <td><?= $row->delivery_address . ' ' . $row->delivery_suburb . ' ' . $row->delivery_state . ' ' . $row->delivery_postcode?></td>
                             <td><?= $row->delivery_email ?></td>
-                            <td><?= date_format(date_create($row->created_at), "M d, Y h:i A") ?></td>
+                            <td>{{ $row->customer_created_at?->format('M d, Y h:i A') ?? '—' }}</td>
                             <td>
-                              <?php
-                              $orderCount = Order::where('delivery_phone', '=', $row->delivery_phone)->where('status', 5)->where('delivery_mode', '=', 'Deliver')->count();
-                              ?>
-                              <a href="<?= url('admin/' . $controllerRoute . '/customer-orders/' . Helper::encoded($row->customer_phone)) ?>" class="btn btn-outline-info btn-sm" title="<?= $module['title'] ?> Orders" target="_blank"><i class="fa fa-list"></i>&nbsp; <?= $orderCount ?> orders</a>
+                              <a href="{{ url('admin/' . $controllerRoute . '/customer-orders/' . Helper::encoded($row->id) . '/delivery') }}" class="btn btn-outline-info btn-sm" title="Delivery Orders" target="_blank" rel="noopener"><i class="fa fa-list"></i>&nbsp; {{ $row->order_count }} orders</a>
                             </td>
                           </tr>
                         <?php }

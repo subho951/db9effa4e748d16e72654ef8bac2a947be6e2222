@@ -394,7 +394,7 @@ $user_type = session('type');
       </ul>
    </li>
    <!-- Products -->
-   <li class="menu-item <?=(($pageSegment == 'products' || $pageSegment == 'purchase-orders')?'open':'')?>">
+   <li class="menu-item <?=(($pageSegment == 'products')?'open':'')?>">
       <a href="javascript:void(0);" class="menu-link menu-toggle">
          <i class="menu-icon tf-icons fa-solid fa-cart-shopping"></i>
          <div data-i18n="Products">Products</div>
@@ -420,19 +420,26 @@ $user_type = session('type');
                <div data-i18n="Shelf Tags List">Shelf Tags List</div>
             </a>
          </li>
+      </ul>
+   </li>
+   <!-- Stock -->
+   <li class="menu-item <?=(($pageSegment == 'stock' || $pageSegment == 'purchase-orders')?'open':'')?>">
+      <a href="javascript:void(0);" class="menu-link menu-toggle">
+         <i class="menu-icon tf-icons fa fa-list-alt"></i>
+         <div data-i18n="Stock">Stock</div>
+      </a>
+      <ul class="menu-sub">
+         <li class="menu-item <?=(($pageSegment == 'stock')?'active':'')?>">
+            <a href="<?=url('admin/stock/warehouse-stock')?>" class="menu-link">
+               <div data-i18n="Warehouse Stock">Warehouse Stock</div>
+            </a>
+         </li>
          <li class="menu-item <?=(($pageSegment == 'purchase-orders')?'active':'')?>">
             <a href="<?=url('admin/purchase-orders/list')?>" class="menu-link">
                <div data-i18n="Purchase Orders">Purchase Orders</div>
             </a>
          </li>
       </ul>
-   </li>
-   <!-- Stock -->
-   <li class="menu-item <?=(($pageSegment == 'stock')?'active':'')?>">
-      <a href="<?=url('admin/stock/warehouse-stock')?>" class="menu-link">
-         <i class="menu-icon tf-icons fa fa-list-alt"></i>
-         <div data-i18n="Stock">Stock</div>
-      </a>
    </li>
    <!-- Billing -->
    <li class="menu-item <?=(($pageSegment == 'billing')?'open':'')?>">

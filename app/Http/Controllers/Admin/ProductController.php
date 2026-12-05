@@ -1171,27 +1171,32 @@ class ProductController extends Controller
                 $postData = $request->all();
                 $rules = [
                     'title'                 => 'required',
-                    'filename'              => 'required'
+                    'filename'              => 'required|file'
                 ];
                 if($this->validate($request, $rules)){
                     /* upload product csv file */
                         $imageFile      = $request->file('filename');
                         if($imageFile != ''){
-                            $imageName      = $imageFile->getClientOriginalName();
-                            $uploadedFile   = $this->upload_single_file('filename', $imageName, 'product', 'csv');
-                            if($uploadedFile['status']){
-                                $filename       = $uploadedFile['newFilename'];
-                                $file_path      = './public/uploads/product/'.$filename;
+                            if(strtolower($imageFile->getClientOriginalExtension()) === 'csv'){
+                                $filename = \Illuminate\Support\Str::uuid().'.csv';
+                                $file_path = public_path('uploads/product/'.$filename);
+                                try {
+                                    $imageFile->move(dirname($file_path), $filename);
+                                } catch (\Symfony\Component\HttpFoundation\File\Exception\FileException $exception) {
+                                    report($exception);
+                                    return redirect()->back()->with('error_message', 'Could not save the uploaded CSV file.');
+                                }
                                 $csvWarnings    = [];
                                 $enteredCsvSkus = [];
                                 $validVolIds    = Size::where('status', '=', 1)->pluck('id')->map(function($id){
                                                     return (string)$id;
                                                 })->all();
 
-                                if (($handle = fopen($file_path, 'r')) !== FALSE) {
+                                if (($handle = @fopen($file_path, 'rb')) !== FALSE) {
                                     $counter = 0;
+                                    $productRows = 0;
                                     $csvHeaderMap = [];
-                                    while (($csvRow = fgetcsv($handle, 1000, ',')) !== FALSE) {
+                                    while (($csvRow = fgetcsv($handle, 0, ',', '"', '')) !== FALSE) {
                                         $counter++;
                                         if($counter == 1){
                                             $csvHeaderMap = $this->buildCsvHeaderMap($csvRow);
@@ -1200,6 +1205,7 @@ class ProductController extends Controller
                                         if($this->isEmptyCsvRow($csvRow)){
                                             continue;
                                         }
+                                        $productRows++;
 
                                         $enteredSku = $this->getCsvValue($csvRow, $csvHeaderMap, ['sku'], 0);
                                         if($enteredSku !== ''){
@@ -1229,8 +1235,17 @@ class ProductController extends Controller
                                         if($retailPrice !== '' && (!is_numeric($retailPrice) || (float)$retailPrice < 0)){
                                             $csvWarnings[] = 'Row '.$counter.': Retail price incl. GST must be a positive number or zero';
                                         }
+                                        foreach (['shop_stock' => 16, 'warehouse_stock' => 17] as $column => $index) {
+                                            $stock = $this->getCsvValue($csvRow, $csvHeaderMap, [$column], $index);
+                                            if ($stock !== '' && !is_numeric($stock)) {
+                                                $csvWarnings[] = 'Row '.$counter.': '.$column.' must be a number';
+                                            }
+                                        }
                                     }
                                     fclose($handle);
+                                    if ($productRows === 0) {
+                                        $csvWarnings[] = 'The CSV must contain at least one product row.';
+                                    }
                                 } else {
                                     if(File::exists($file_path)){
                                         File::delete($file_path);
@@ -1254,223 +1269,234 @@ class ProductController extends Controller
                                     'created_by'            => $sessionData->id,
                                     'updated_by'            => $sessionData->id,
                                 ];
-                                $upload_id = UploadProduct::insertGetId($fields0);
                                 /* extract data from file & insert into three category tables */
                                     $generatedSkus = $enteredCsvSkus;
                                     // Open the CSV file for reading
-                                    if (($handle = fopen($file_path, 'r')) !== FALSE) {
-                                        // Loop through each line in the file
-                                        $counter = 0;
-                                        $csvHeaderMap = [];
-                                        while (($data = fgetcsv($handle, 1000, ',')) !== FALSE) {
-                                            if($counter === 0){
-                                                $csvHeaderMap = $this->buildCsvHeaderMap($data);
-                                                $counter++;
-                                                continue;
-                                            }
-                                            if(!$this->isEmptyCsvRow($data)){
-                                                $sku                        = $this->getCsvValue($data, $csvHeaderMap, ['sku'], 0);
-                                                $name                       = $this->getCsvValue($data, $csvHeaderMap, ['name', 'product_name'], 1);
-                                                $receipt_short_name         = $this->getCsvValue($data, $csvHeaderMap, ['receipt_short_name'], 2);
-                                                $shelf_tag_short_name       = $this->getCsvValue($data, $csvHeaderMap, ['shelf_tag_short_name'], 3);
-                                                $barcode                    = $this->normalizeCsvBarcode($this->getCsvValue($data, $csvHeaderMap, ['barcode'], 4));
-                                                $brand                      = $this->getCsvValue($data, $csvHeaderMap, ['brand', 'brand_id'], 5);
-                                                $supplier                   = $this->getCsvValue($data, $csvHeaderMap, ['supplier', 'supplier_id'], 6);
-                                                $category                   = $this->getCsvValue($data, $csvHeaderMap, ['category', 'product_category']);
-                                                $volId                      = $this->normalizeCsvVolId($this->getCsvValue($data, $csvHeaderMap, ['vol_id', 'volume_id'], 7));
-                                                $style                      = $this->getCsvValue($data, $csvHeaderMap, ['style'], 8);
-                                                $cost_price_ex_tax          = $this->getCsvValue($data, $csvHeaderMap, ['cost_price', 'cost_price_ex_gst', 'cost_price_ex_tax'], 9);
-                                                $retail_price_inc_tax       = $this->getCsvValue($data, $csvHeaderMap, ['retail_inc_gst', 'retail_price_inc_gst', 'retail_price_inc_tax'], 15);
-                                                $shop_stock                 = $this->getCsvValue($data, $csvHeaderMap, ['shop_stock'], 16);
-                                                $warehouse_stock            = $this->getCsvValue($data, $csvHeaderMap, ['warehouse_stock'], 17);
-
-                                                if($sku == ''){
-                                                    $sku = $this->generateUniqueCsvSku($generatedSkus);
-                                                    $generatedSkus[] = $sku;
-                                                }
-
-                                                $checkProduct               = Product::where('sku', '=', $sku)->first();
-                                                if(empty($checkProduct)){
-                                                    $getBrandId                 = Brand::select('id')->where('name', 'LIKE', '%'.$brand.'%')->first();
-                                                    $getSupplierId              = Supplier::select('id')->where('name', 'LIKE', '%'.$supplier.'%')->first();
-                                                    $categoryId                 = $this->findProductCategoryId($category);
-                                                    $pricing                    = $this->calculateProductPricing(
-                                                        ($cost_price_ex_tax !== '') ? $cost_price_ex_tax : 0,
-                                                        ($retail_price_inc_tax !== '') ? $retail_price_inc_tax : 0,
-                                                        $generalSetting->tax_percent
-                                                    );
-
-                                                    $fields = [
-                                                        'sku'                       => $sku,
-                                                        'name'                      => $name,
-                                                        'receipt_short_name'        => $receipt_short_name,
-                                                        'shelf_tag_short_name'      => $shelf_tag_short_name,
-                                                        'barcode'                   => $barcode,
-                                                        'brand_id'                  => (($getBrandId)?$getBrandId->id:0),
-                                                        'category_id'               => $categoryId,
-                                                        'supplier_id'               => (($getSupplierId)?$getSupplierId->id:0),
-                                                        'size_id'                   => (int)$volId,
-                                                        'style'                     => $style,
-                                                        'cost_price_ex_tax'         => $pricing['cost_price_ex_tax'],
-                                                        'cost_price_tax'            => $pricing['cost_price_tax'],
-                                                        'cost_price_inc_tax'        => $pricing['cost_price_inc_tax'],
-                                                        'markup_amount'             => $pricing['margin_percent'],
-                                                        'markup_type'               => 'PERCENTAGE',
-                                                        'added_amount'              => $pricing['margin_amount'],
-                                                        'retail_price_inc_tax'      => $pricing['retail_price_inc_tax'],
-                                                        'upload_id'                 => $upload_id,
-                                                        'shop_stock'                => $shop_stock,
-                                                        'warehouse_stock'           => $warehouse_stock,
-                                                    ];
-                                                    // Helper::pr($fields,0);
-                                                    $product_id = Product::insertGetId($fields);
-
-                                                    // warehouse stock
-                                                        $opening_qty                = 0;
-                                                        $txn_qty                    = $warehouse_stock;
-                                                        $closing_qty                = ($opening_qty + $txn_qty);
-                                                        $fields11                   = [
-                                                            'txn_type'          => 'IN',
-                                                            'stock_date'        => date("Y-m-d"),
-                                                            'product_id'        => $product_id,
-                                                            'opening_qty'       => $opening_qty,
-                                                            'txn_qty'           => $txn_qty,
-                                                            'closing_qty'       => $closing_qty,
-                                                            'note'              => 'Opening stock',
-                                                        ];
-                                                        WarehouseStock::insert($fields11);
-                                                    // warehouse stock
-
-                                                    // shop stock
-                                                        $opening_qty                = 0;
-                                                        $txn_qty                    = $shop_stock;
-                                                        $closing_qty                = ($opening_qty + $txn_qty);
-                                                        $fields12                   = [
-                                                            'txn_type'          => 'IN',
-                                                            'stock_date'        => date("Y-m-d"),
-                                                            'product_id'        => $product_id,
-                                                            'opening_qty'       => $opening_qty,
-                                                            'txn_qty'           => $txn_qty,
-                                                            'closing_qty'       => $closing_qty,
-                                                            'note'              => 'Opening stock',
-                                                        ];
-                                                        ShopStock::insert($fields12);
-                                                    // shop stock
-                                                } else  {
-                                                    $fields                 = [];
-                                                    $fields['sku']          = $sku;
-                                                    $fields['status']       = 1;
-                                                    $fields['upload_id']    = $upload_id;
-
-                                                    if($name != ''){
-                                                        $fields['name']   = $name;
+                                    if (($handle = @fopen($file_path, 'rb')) !== FALSE) {
+                                        try {
+                                            DB::transaction(function () use ($handle, $fields0, $generatedSkus, $generalSetting) {
+                                                $upload_id = UploadProduct::insertGetId($fields0);
+                                                // Loop through each line in the file
+                                                $counter = 0;
+                                                $csvHeaderMap = [];
+                                                while (($data = fgetcsv($handle, 0, ',', '"', '')) !== FALSE) {
+                                                    if($counter === 0){
+                                                        $csvHeaderMap = $this->buildCsvHeaderMap($data);
+                                                        $counter++;
+                                                        continue;
                                                     }
+                                                    if(!$this->isEmptyCsvRow($data)){
+                                                        $sku                        = $this->getCsvValue($data, $csvHeaderMap, ['sku'], 0);
+                                                        $name                       = $this->getCsvValue($data, $csvHeaderMap, ['name', 'product_name'], 1);
+                                                        $receipt_short_name         = $this->getCsvValue($data, $csvHeaderMap, ['receipt_short_name'], 2);
+                                                        $shelf_tag_short_name       = $this->getCsvValue($data, $csvHeaderMap, ['shelf_tag_short_name'], 3);
+                                                        $barcode                    = $this->normalizeCsvBarcode($this->getCsvValue($data, $csvHeaderMap, ['barcode'], 4));
+                                                        $brand                      = $this->getCsvValue($data, $csvHeaderMap, ['brand', 'brand_id'], 5);
+                                                        $supplier                   = $this->getCsvValue($data, $csvHeaderMap, ['supplier', 'supplier_id'], 6);
+                                                        $category                   = $this->getCsvValue($data, $csvHeaderMap, ['category', 'product_category']);
+                                                        $volId                      = $this->normalizeCsvVolId($this->getCsvValue($data, $csvHeaderMap, ['vol_id', 'volume_id'], 7));
+                                                        $style                      = $this->getCsvValue($data, $csvHeaderMap, ['style'], 8);
+                                                        $cost_price_ex_tax          = $this->getCsvValue($data, $csvHeaderMap, ['cost_price', 'cost_price_ex_gst', 'cost_price_ex_tax'], 9);
+                                                        $retail_price_inc_tax       = $this->getCsvValue($data, $csvHeaderMap, ['retail_inc_gst', 'retail_price_inc_gst', 'retail_price_inc_tax'], 15);
+                                                        $shop_stock                 = $this->getCsvValue($data, $csvHeaderMap, ['shop_stock'], 16);
+                                                        $warehouse_stock            = $this->getCsvValue($data, $csvHeaderMap, ['warehouse_stock'], 17);
 
-                                                    if($receipt_short_name != ''){
-                                                        $fields['receipt_short_name']   = $receipt_short_name;
-                                                    }
+                                                        if($sku == ''){
+                                                            $sku = $this->generateUniqueCsvSku($generatedSkus);
+                                                            $generatedSkus[] = $sku;
+                                                        }
 
-                                                    if($shelf_tag_short_name != ''){
-                                                        $fields['shelf_tag_short_name']   = $shelf_tag_short_name;
-                                                    }
+                                                        $checkProduct               = Product::where('sku', '=', $sku)->first();
+                                                        if(empty($checkProduct)){
+                                                            $shop_stock = $shop_stock === '' ? 0 : $shop_stock;
+                                                            $warehouse_stock = $warehouse_stock === '' ? 0 : $warehouse_stock;
+                                                            $getBrandId                 = Brand::select('id')->where('name', 'LIKE', '%'.$brand.'%')->first();
+                                                            $getSupplierId              = Supplier::select('id')->where('name', 'LIKE', '%'.$supplier.'%')->first();
+                                                            $categoryId                 = $this->findProductCategoryId($category);
+                                                            $pricing                    = $this->calculateProductPricing(
+                                                                ($cost_price_ex_tax !== '') ? $cost_price_ex_tax : 0,
+                                                                ($retail_price_inc_tax !== '') ? $retail_price_inc_tax : 0,
+                                                                $generalSetting->tax_percent
+                                                            );
 
-                                                    if($barcode != ''){
-                                                        $fields['barcode']   = $barcode;
-                                                    }
-
-                                                    if($brand != ''){
-                                                        $getBrandId                 = Brand::select('id')->where('name', 'LIKE', '%'.$brand.'%')->first();
-                                                        $fields['brand_id']         = (($getBrandId)?$getBrandId->id:0);
-                                                    }
-
-                                                    if($supplier != ''){
-                                                        $getSupplierId              = Supplier::select('id')->where('name', 'LIKE', '%'.$supplier.'%')->first();
-                                                        $fields['supplier_id']      = (($getSupplierId)?$getSupplierId->id:0);
-                                                    }
-
-                                                    if($category != ''){
-                                                        $fields['category_id']      = $this->findProductCategoryId($category);
-                                                    }
-
-                                                    if($volId != ''){
-                                                        $fields['size_id']          = (int)$volId;
-                                                    }
-
-                                                    if($style != ''){
-                                                        $fields['style']   = $style;
-                                                    }
-
-                                                    if($cost_price_ex_tax !== '' || $retail_price_inc_tax !== ''){
-                                                        $pricing = $this->calculateProductPricing(
-                                                            ($cost_price_ex_tax !== '') ? $cost_price_ex_tax : $checkProduct->cost_price_ex_tax,
-                                                            ($retail_price_inc_tax !== '') ? $retail_price_inc_tax : $checkProduct->retail_price_inc_tax,
-                                                            $generalSetting->tax_percent
-                                                        );
-                                                        $fields['cost_price_ex_tax']     = $pricing['cost_price_ex_tax'];
-                                                        $fields['cost_price_tax']        = $pricing['cost_price_tax'];
-                                                        $fields['cost_price_inc_tax']    = $pricing['cost_price_inc_tax'];
-                                                        $fields['markup_amount']         = $pricing['margin_percent'];
-                                                        $fields['markup_type']           = 'PERCENTAGE';
-                                                        $fields['added_amount']          = $pricing['margin_amount'];
-                                                        $fields['retail_price_inc_tax']  = $pricing['retail_price_inc_tax'];
-                                                    }
-
-                                                    $product_id = $checkProduct->id;
-                                                    if($shop_stock != ''){
-                                                        // shop stock
-                                                            $opening_qty                = $checkProduct->shop_stock;
-                                                            $txn_qty                    = $shop_stock;
-                                                            $closing_qty                = ($opening_qty + $txn_qty);
-                                                            $fields12                   = [
-                                                                'txn_type'          => 'IN',
-                                                                'stock_date'        => date("Y-m-d"),
-                                                                'product_id'        => $product_id,
-                                                                'opening_qty'       => $opening_qty,
-                                                                'txn_qty'           => $txn_qty,
-                                                                'closing_qty'       => $closing_qty,
-                                                                'note'              => 'Opening stock',
+                                                            $fields = [
+                                                                'sku'                       => $sku,
+                                                                'name'                      => $name,
+                                                                'receipt_short_name'        => $receipt_short_name,
+                                                                'shelf_tag_short_name'      => $shelf_tag_short_name,
+                                                                'barcode'                   => $barcode,
+                                                                'brand_id'                  => (($getBrandId)?$getBrandId->id:0),
+                                                                'category_id'               => $categoryId,
+                                                                'supplier_id'               => (($getSupplierId)?$getSupplierId->id:0),
+                                                                'size_id'                   => (int)$volId,
+                                                                'style'                     => $style,
+                                                                'cost_price_ex_tax'         => $pricing['cost_price_ex_tax'],
+                                                                'cost_price_tax'            => $pricing['cost_price_tax'],
+                                                                'cost_price_inc_tax'        => $pricing['cost_price_inc_tax'],
+                                                                'markup_amount'             => $pricing['margin_percent'],
+                                                                'markup_type'               => 'PERCENTAGE',
+                                                                'added_amount'              => $pricing['margin_amount'],
+                                                                'retail_price_inc_tax'      => $pricing['retail_price_inc_tax'],
+                                                                'upload_id'                 => $upload_id,
+                                                                'shop_stock'                => $shop_stock,
+                                                                'warehouse_stock'           => $warehouse_stock,
                                                             ];
-                                                            ShopStock::insert($fields12);
-                                                        // shop stock
+                                                            // Helper::pr($fields,0);
+                                                            $product_id = Product::insertGetId($fields);
 
-                                                        $fields['shop_stock']   = $closing_qty;
-                                                    }
+                                                            // warehouse stock
+                                                                $opening_qty                = 0;
+                                                                $txn_qty                    = $warehouse_stock;
+                                                                $closing_qty                = ($opening_qty + $txn_qty);
+                                                                $fields11                   = [
+                                                                    'txn_type'          => 'IN',
+                                                                    'stock_date'        => date("Y-m-d"),
+                                                                    'product_id'        => $product_id,
+                                                                    'opening_qty'       => $opening_qty,
+                                                                    'txn_qty'           => $txn_qty,
+                                                                    'closing_qty'       => $closing_qty,
+                                                                    'note'              => 'Opening stock',
+                                                                ];
+                                                                WarehouseStock::insert($fields11);
+                                                            // warehouse stock
+
+                                                            // shop stock
+                                                                $opening_qty                = 0;
+                                                                $txn_qty                    = $shop_stock;
+                                                                $closing_qty                = ($opening_qty + $txn_qty);
+                                                                $fields12                   = [
+                                                                    'txn_type'          => 'IN',
+                                                                    'stock_date'        => date("Y-m-d"),
+                                                                    'product_id'        => $product_id,
+                                                                    'opening_qty'       => $opening_qty,
+                                                                    'txn_qty'           => $txn_qty,
+                                                                    'closing_qty'       => $closing_qty,
+                                                                    'note'              => 'Opening stock',
+                                                                ];
+                                                                ShopStock::insert($fields12);
+                                                            // shop stock
+                                                        } else  {
+                                                            $fields                 = [];
+                                                            $fields['sku']          = $sku;
+                                                            $fields['status']       = 1;
+                                                            $fields['upload_id']    = $upload_id;
+
+                                                            if($name != ''){
+                                                                $fields['name']   = $name;
+                                                            }
+
+                                                            if($receipt_short_name != ''){
+                                                                $fields['receipt_short_name']   = $receipt_short_name;
+                                                            }
+
+                                                            if($shelf_tag_short_name != ''){
+                                                                $fields['shelf_tag_short_name']   = $shelf_tag_short_name;
+                                                            }
+
+                                                            if($barcode != ''){
+                                                                $fields['barcode']   = $barcode;
+                                                            }
+
+                                                            if($brand != ''){
+                                                                $getBrandId                 = Brand::select('id')->where('name', 'LIKE', '%'.$brand.'%')->first();
+                                                                $fields['brand_id']         = (($getBrandId)?$getBrandId->id:0);
+                                                            }
+
+                                                            if($supplier != ''){
+                                                                $getSupplierId              = Supplier::select('id')->where('name', 'LIKE', '%'.$supplier.'%')->first();
+                                                                $fields['supplier_id']      = (($getSupplierId)?$getSupplierId->id:0);
+                                                            }
+
+                                                            if($category != ''){
+                                                                $fields['category_id']      = $this->findProductCategoryId($category);
+                                                            }
+
+                                                            if($volId != ''){
+                                                                $fields['size_id']          = (int)$volId;
+                                                            }
+
+                                                            if($style != ''){
+                                                                $fields['style']   = $style;
+                                                            }
+
+                                                            if($cost_price_ex_tax !== '' || $retail_price_inc_tax !== ''){
+                                                                $pricing = $this->calculateProductPricing(
+                                                                    ($cost_price_ex_tax !== '') ? $cost_price_ex_tax : $checkProduct->cost_price_ex_tax,
+                                                                    ($retail_price_inc_tax !== '') ? $retail_price_inc_tax : $checkProduct->retail_price_inc_tax,
+                                                                    $generalSetting->tax_percent
+                                                                );
+                                                                $fields['cost_price_ex_tax']     = $pricing['cost_price_ex_tax'];
+                                                                $fields['cost_price_tax']        = $pricing['cost_price_tax'];
+                                                                $fields['cost_price_inc_tax']    = $pricing['cost_price_inc_tax'];
+                                                                $fields['markup_amount']         = $pricing['margin_percent'];
+                                                                $fields['markup_type']           = 'PERCENTAGE';
+                                                                $fields['added_amount']          = $pricing['margin_amount'];
+                                                                $fields['retail_price_inc_tax']  = $pricing['retail_price_inc_tax'];
+                                                            }
+
+                                                            $product_id = $checkProduct->id;
+                                                            if($shop_stock != ''){
+                                                                // shop stock
+                                                                    $opening_qty                = $checkProduct->shop_stock;
+                                                                    $txn_qty                    = $shop_stock;
+                                                                    $closing_qty                = ($opening_qty + $txn_qty);
+                                                                    $fields12                   = [
+                                                                        'txn_type'          => 'IN',
+                                                                        'stock_date'        => date("Y-m-d"),
+                                                                        'product_id'        => $product_id,
+                                                                        'opening_qty'       => $opening_qty,
+                                                                        'txn_qty'           => $txn_qty,
+                                                                        'closing_qty'       => $closing_qty,
+                                                                        'note'              => 'Opening stock',
+                                                                    ];
+                                                                    ShopStock::insert($fields12);
+                                                                // shop stock
+
+                                                                $fields['shop_stock']   = $closing_qty;
+                                                            }
                                                     
-                                                    if($warehouse_stock != ''){
-                                                        // warehouse stock
-                                                            $opening_qty                = $checkProduct->warehouse_stock;
-                                                            $txn_qty                    = $warehouse_stock;
-                                                            $closing_qty                = ($opening_qty + $txn_qty);
-                                                            $fields11                   = [
-                                                                'txn_type'          => 'IN',
-                                                                'stock_date'        => date("Y-m-d"),
-                                                                'product_id'        => $product_id,
-                                                                'opening_qty'       => $opening_qty,
-                                                                'txn_qty'           => $txn_qty,
-                                                                'closing_qty'       => $closing_qty,
-                                                                'note'              => 'Opening stock',
-                                                            ];
-                                                            WarehouseStock::insert($fields11);
-                                                        // warehouse stock
+                                                            if($warehouse_stock != ''){
+                                                                // warehouse stock
+                                                                    $opening_qty                = $checkProduct->warehouse_stock;
+                                                                    $txn_qty                    = $warehouse_stock;
+                                                                    $closing_qty                = ($opening_qty + $txn_qty);
+                                                                    $fields11                   = [
+                                                                        'txn_type'          => 'IN',
+                                                                        'stock_date'        => date("Y-m-d"),
+                                                                        'product_id'        => $product_id,
+                                                                        'opening_qty'       => $opening_qty,
+                                                                        'txn_qty'           => $txn_qty,
+                                                                        'closing_qty'       => $closing_qty,
+                                                                        'note'              => 'Opening stock',
+                                                                    ];
+                                                                    WarehouseStock::insert($fields11);
+                                                                // warehouse stock
 
-                                                        $fields['warehouse_stock']   = $closing_qty;
+                                                                $fields['warehouse_stock']   = $closing_qty;
+                                                            }
+
+                                                            // Helper::pr($fields,0);
+                                                            Product::where('id', '=', $checkProduct->id)->update($fields);
+                                                        }
                                                     }
-
-                                                    // Helper::pr($fields,0);
-                                                    Product::where('id', '=', $checkProduct->id)->update($fields);
+                                                    $counter++;
                                                 }
-                                            }
-                                            $counter++;
+                                            });
+                                        } catch (\Throwable $exception) {
+                                            fclose($handle);
+                                            File::delete($file_path);
+                                            report($exception);
+                                            return redirect()->back()->with('error_message', 'The product CSV could not be imported. No product or stock changes were saved.');
                                         }
-                                        // Close the file
                                         fclose($handle);
                                         return redirect("admin/" . $this->data['controller_route'] . "/upload-product")->with('success_message', $this->data['title'].' Uploaded Successfully !!!');
                                     } else {
+                                        File::delete($file_path);
                                         return redirect()->back()->with(['error_message' => 'Error opening the file !!!']);
                                     }
                                 /* extract data from file & insert into three category tables */
                             } else {
-                                return redirect()->back()->with(['error_message' => $uploadedFile['message']]);
+                                return redirect()->back()->with(['error_message' => 'Only CSV files are allowed.']);
                             }
                         } else {
                             return redirect()->back()->with(['error_message' => 'CSV file is required to upload !!!']);
@@ -1746,10 +1772,14 @@ class ProductController extends Controller
                     $dompdf->loadHtml($html);
                     $dompdf->setPaper('A4', 'portrait');
                     $dompdf->render();
+                    $canvas = $dompdf->getCanvas();
+                    if ($canvas instanceof \Dompdf\Adapter\CPDF) {
+                        $canvas->get_cpdf()->setPreferences('PrintScaling', 'None');
+                    }
                     $output             = $dompdf->output();
                     // $dompdf->stream("document.pdf", array("Attachment" => false));die;
                     $filename           = $sequence_no.'.pdf';
-                    $pdfFilePath        = 'public/uploads/shelf_tags/' . $filename;
+                    $pdfFilePath        = public_path('uploads/shelf_tags/' . $filename);
                     file_put_contents($pdfFilePath, $output);
                     ShelfTag::where('id', '=', $shilf_tag_id)->update(['filename' => $filename]);
                 /* shelf tag pdf generate */

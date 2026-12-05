@@ -437,8 +437,9 @@ $current_url = url()->current();
                            <textarea class="form-control" id="ckeditor4" name="email_template_failed_login" rows="10"><?=$setting->email_template_failed_login?></textarea>
                         </div>
                         <div class="mb-3 col-md-12">
-                           <label for="email_template_contactus" class="form-label">Contact Us</label>
-                           <textarea class="form-control" id="ckeditor5" name="email_template_contactus" rows="10"><?=$setting->email_template_contactus?></textarea>
+                           <label for="ckeditor5" class="form-label">Purchase Orders</label>
+                           <textarea class="form-control" id="ckeditor5" name="email_template_purchase_orders" rows="5" aria-describedby="purchase-order-template-help">{{ old('email_template_purchase_orders', $setting->email_template_contactus) }}</textarea>
+                           <div id="purchase-order-template-help" class="form-text">Default message for purchase order emails. You can edit it before sending.</div>
                         </div>
                      </div>
                      <div class="mt-2">

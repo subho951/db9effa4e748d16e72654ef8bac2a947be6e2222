@@ -236,6 +236,7 @@ Route::get('/db-test', function () {
                 Route::get('purchase-orders/list', 'PurchaseOrderController@list');
                 Route::match(['get', 'post'], 'purchase-orders/add', 'PurchaseOrderController@add');
                 Route::match(['get', 'post'], 'purchase-orders/edit/{id}', 'PurchaseOrderController@edit');
+                Route::match(['get', 'post'], 'purchase-orders/email/{id}', 'PurchaseOrderController@email');
                 Route::match(['get', 'post'], 'purchase-orders/receive/{id}', 'PurchaseOrderController@receive');
                 Route::get('purchase-orders/supplier-items', 'PurchaseOrderController@getSupplierItems');
                 Route::get('/get-item-info', 'PurchaseOrderController@getItemInfo');
@@ -245,7 +246,7 @@ Route::get('/db-test', function () {
                 // Route::match(['get', 'post'], 'customer/add', 'CustomerController@add');
                 // Route::match(['get', 'post'], 'customer/edit/{id}', 'CustomerController@edit');
                 // Route::get('customer/delete/{id}', 'CustomerController@delete');
-                Route::get('customer/customer-orders/{id}', 'CustomerController@customerOrders');
+                Route::get('customer/customer-orders/{id}/{mode?}', 'CustomerController@customerOrders')->where('mode', 'pickup|delivery');
                 Route::get('customer/order-details/{id}', 'CustomerController@orderDetails');
             /* customer */
             /* page */

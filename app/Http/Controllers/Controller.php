@@ -23,7 +23,7 @@ class Controller extends BaseController
 {
     use AuthorizesRequests;
     use ValidatesRequests;
-    protected function sendMail($email, $subject, $message, $file = '')
+    protected function sendMail($email, $subject, $message, $file = '', $cc = '')
     {
         $generalSetting             = GeneralSetting::find('1');
         $mailLibrary                = new PHPMailer(true);
@@ -46,6 +46,9 @@ class Controller extends BaseController
         else:
             $mailLibrary->addAddress($email);
         endif;
+        if ($cc !== '') {
+            $mailLibrary->addCC($cc);
+        }
         $mailLibrary->WordWrap      = 5000;
         $mailLibrary->Subject       = $subject;
         $mailLibrary->Body          = $message;

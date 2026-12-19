@@ -142,35 +142,35 @@ $controllerRoute = $module['controller_route'];
     justify-self: end;
     width: 220px;
   }
-  .product-catalogue-table col.col-select,
-  .product-catalogue-table col.col-active {
+  .product-catalogue-table th.col-select,
+  .product-catalogue-table th.col-active {
     width: 4ch;
   }
-  .product-catalogue-table col.col-sku {
+  .product-catalogue-table th.col-sku {
     width: 8ch;
   }
-  .product-catalogue-table col.col-product-name {
+  .product-catalogue-table th.col-product-name {
     width: 35ch;
   }
-  .product-catalogue-table col.col-offers {
+  .product-catalogue-table th.col-offers {
     width: 30ch;
   }
-  .product-catalogue-table col.col-vol {
+  .product-catalogue-table th.col-vol {
     width: 8ch;
   }
-  .product-catalogue-table col.col-retail {
+  .product-catalogue-table th.col-retail {
     width: 12ch;
   }
-  .product-catalogue-table col.col-stock {
+  .product-catalogue-table th.col-stock {
     width: 5ch;
   }
-  .product-catalogue-table col.col-supplier {
+  .product-catalogue-table th.col-supplier {
     width: 16ch;
   }
-  .product-catalogue-table col.col-barcode {
+  .product-catalogue-table th.col-barcode {
     width: 15ch;
   }
-  .product-catalogue-table col.col-delete {
+  .product-catalogue-table th.col-delete {
     width: 5ch;
   }
   .product-catalogue-table .select-cell,
@@ -441,34 +441,21 @@ $controllerRoute = $module['controller_route'];
         </div>
         <div class="card-body">
           <div class="dt-responsive table-responsive product-table-wrap">
-            <table id="simpletable" class="table table-striped table-bordered nowrap product-catalogue-table" data-export-skip-first="1">
-              <colgroup>
-                <col class="col-select">
-                <col class="col-active">
-                <col class="col-sku">
-                <col class="col-product-name">
-                <col class="col-offers">
-                <col class="col-vol">
-                <col class="col-retail">
-                <col class="col-stock">
-                <col class="col-supplier">
-                <col class="col-barcode">
-                <col class="col-delete">
-              </colgroup>
+            <table id="simpletable" class="table table-striped table-bordered nowrap product-catalogue-table" data-export-skip-first="1" data-auto-width="false">
               <thead>
                 <tr>
-                  <th scope="col" data-dt-order="disable"><input type="checkbox" id="select-all-products" title="Select all products"></th>
-                  <th scope="col"><?=(($status != '')?'<u>Active</u>':'Active')?></th>
-                  <th scope="col">SKU</th>
-                  <th scope="col">Product Name</th>
-                  <th scope="col">Offers</th>
-                  <th scope="col">Vol_id</th>
-                  <th scope="col">Retail</th>
-                  <th scope="col">Stock</th>
+                  <th scope="col" class="col-select" data-dt-order="disable"><input type="checkbox" id="select-all-products" title="Select all products"></th>
+                  <th scope="col" class="col-active"><?=(($status != '')?'<u>Active</u>':'Active')?></th>
+                  <th scope="col" class="col-sku">SKU</th>
+                  <th scope="col" class="col-product-name">Product Name</th>
+                  <th scope="col" class="col-offers">Offers</th>
+                  <th scope="col" class="col-vol">Vol_id</th>
+                  <th scope="col" class="col-retail">Retail</th>
+                  <th scope="col" class="col-stock">Stock</th>
                   <!-- <th scope="col"><?=(($brand_id != '')?'<u>Brand</u>':'Brand')?></th> -->
-                  <th scope="col"><?=(($supplier_id != '')?'<u>Supplier</u>':'Supplier')?></th>
-                  <th scope="col">Barcode</th>
-                  <th scope="col">Delete</th>
+                  <th scope="col" class="col-supplier"><?=(($supplier_id != '')?'<u>Supplier</u>':'Supplier')?></th>
+                  <th scope="col" class="col-barcode">Barcode</th>
+                  <th scope="col" class="col-delete">Delete</th>
                 </tr>
               </thead>
               <tbody>

@@ -42,6 +42,16 @@ class ProductController extends Controller
             'primary_key'       => 'id',
         );
     }
+    private function catalogueQuery()
+    {
+        // Imported products can have unmatched brand or supplier IDs.
+        return DB::table('products')
+            ->leftJoin('brands', 'products.brand_id', '=', 'brands.id')
+            ->leftJoin('suppliers', 'products.supplier_id', '=', 'suppliers.id')
+            ->leftJoin('sizes', 'products.size_id', '=', 'sizes.id')
+            ->leftJoin('units', 'sizes.unit_id', '=', 'units.id')
+            ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name');
+    }
     /* list */
         public function list(Request $request){
             $data['module']                 = $this->data;
@@ -60,12 +70,7 @@ class ProductController extends Controller
                 $brand_id                       = $request->brand_id;
                 $supplier_id                    = $request->supplier_id;
                 if($status != '' && $brand_id == '' && $supplier_id == ''){
-                    $data['rows']                   = DB::table('products')
-                                                ->join('brands', 'products.brand_id', '=', 'brands.id')
-                                                ->join('suppliers', 'products.supplier_id', '=', 'suppliers.id')
-                                                ->join('sizes', 'products.size_id', '=', 'sizes.id')
-                                                ->join('units', 'sizes.unit_id', '=', 'units.id')
-                                                ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name')
+                    $data['rows']                   = $this->catalogueQuery()
                                                 ->where('products.status', '=', $status)
                                                 ->orderBy('products.id', 'DESC')
                                                 ->get();
@@ -74,12 +79,7 @@ class ProductController extends Controller
                     $data['supplier_id']            = $supplier_id;
                     $data['is_search']              = 1;
                 } elseif($status == '' && $brand_id != '' && $supplier_id == ''){
-                    $data['rows']                   = DB::table('products')
-                                                ->join('brands', 'products.brand_id', '=', 'brands.id')
-                                                ->join('suppliers', 'products.supplier_id', '=', 'suppliers.id')
-                                                ->join('sizes', 'products.size_id', '=', 'sizes.id')
-                                                ->join('units', 'sizes.unit_id', '=', 'units.id')
-                                                ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name')
+                    $data['rows']                   = $this->catalogueQuery()
                                                 ->where('products.status', '!=', 3)
                                                 ->where('products.brand_id', '=', $brand_id)
                                                 ->orderBy('products.id', 'DESC')
@@ -89,12 +89,7 @@ class ProductController extends Controller
                     $data['supplier_id']            = $supplier_id;
                     $data['is_search']              = 1;
                 } elseif($status == '' && $brand_id == '' && $supplier_id != ''){
-                    $data['rows']                   = DB::table('products')
-                                                ->join('brands', 'products.brand_id', '=', 'brands.id')
-                                                ->join('suppliers', 'products.supplier_id', '=', 'suppliers.id')
-                                                ->join('sizes', 'products.size_id', '=', 'sizes.id')
-                                                ->join('units', 'sizes.unit_id', '=', 'units.id')
-                                                ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name')
+                    $data['rows']                   = $this->catalogueQuery()
                                                 ->where('products.status', '!=', 3)
                                                 ->where('products.supplier_id', '=', $supplier_id)
                                                 ->orderBy('products.id', 'DESC')
@@ -104,12 +99,7 @@ class ProductController extends Controller
                     $data['supplier_id']            = $supplier_id;
                     $data['is_search']              = 1;
                 } elseif($status != '' && $brand_id != '' && $supplier_id == ''){
-                    $data['rows']                   = DB::table('products')
-                                                ->join('brands', 'products.brand_id', '=', 'brands.id')
-                                                ->join('suppliers', 'products.supplier_id', '=', 'suppliers.id')
-                                                ->join('sizes', 'products.size_id', '=', 'sizes.id')
-                                                ->join('units', 'sizes.unit_id', '=', 'units.id')
-                                                ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name')
+                    $data['rows']                   = $this->catalogueQuery()
                                                 ->where('products.status', '=', $status)
                                                 ->where('products.brand_id', '=', $brand_id)
                                                 ->orderBy('products.id', 'DESC')
@@ -119,12 +109,7 @@ class ProductController extends Controller
                     $data['supplier_id']            = $supplier_id;
                     $data['is_search']              = 1;
                 } elseif($status != '' && $brand_id == '' && $supplier_id != ''){
-                    $data['rows']                   = DB::table('products')
-                                                ->join('brands', 'products.brand_id', '=', 'brands.id')
-                                                ->join('suppliers', 'products.supplier_id', '=', 'suppliers.id')
-                                                ->join('sizes', 'products.size_id', '=', 'sizes.id')
-                                                ->join('units', 'sizes.unit_id', '=', 'units.id')
-                                                ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name')
+                    $data['rows']                   = $this->catalogueQuery()
                                                 ->where('products.status', '=', $status)
                                                 ->where('products.supplier_id', '=', $supplier_id)
                                                 ->orderBy('products.id', 'DESC')
@@ -134,12 +119,7 @@ class ProductController extends Controller
                     $data['supplier_id']            = $supplier_id;
                     $data['is_search']              = 1;
                 } elseif($status == '' && $brand_id != '' && $supplier_id != ''){
-                    $data['rows']                   = DB::table('products')
-                                                ->join('brands', 'products.brand_id', '=', 'brands.id')
-                                                ->join('suppliers', 'products.supplier_id', '=', 'suppliers.id')
-                                                ->join('sizes', 'products.size_id', '=', 'sizes.id')
-                                                ->join('units', 'sizes.unit_id', '=', 'units.id')
-                                                ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name')
+                    $data['rows']                   = $this->catalogueQuery()
                                                 ->where('products.status', '!=', 3)
                                                 ->where('products.brand_id', '=', $brand_id)
                                                 ->where('products.supplier_id', '=', $supplier_id)
@@ -150,12 +130,7 @@ class ProductController extends Controller
                     $data['supplier_id']            = $supplier_id;
                     $data['is_search']              = 1;
                 } elseif($status != '' && $brand_id != '' && $supplier_id != ''){
-                    $data['rows']                   = DB::table('products')
-                                                ->join('brands', 'products.brand_id', '=', 'brands.id')
-                                                ->join('suppliers', 'products.supplier_id', '=', 'suppliers.id')
-                                                ->join('sizes', 'products.size_id', '=', 'sizes.id')
-                                                ->join('units', 'sizes.unit_id', '=', 'units.id')
-                                                ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name')
+                    $data['rows']                   = $this->catalogueQuery()
                                                 ->where('products.status', '=', $status)
                                                 ->where('products.brand_id', '=', $brand_id)
                                                 ->where('products.supplier_id', '=', $supplier_id)
@@ -171,12 +146,7 @@ class ProductController extends Controller
                 }
                 
             } else {
-                $data['rows']                   = DB::table('products')
-                                                ->join('brands', 'products.brand_id', '=', 'brands.id')
-                                                ->join('suppliers', 'products.supplier_id', '=', 'suppliers.id')
-                                                ->join('sizes', 'products.size_id', '=', 'sizes.id')
-                                                ->join('units', 'sizes.unit_id', '=', 'units.id')
-                                                ->select('products.*', 'brands.name as brand_name', 'suppliers.name as supplier_name', 'sizes.name as size_name', 'units.name as unit_name')
+                $data['rows']                   = $this->catalogueQuery()
                                                 ->where('products.status', '!=', 3)
                                                 ->orderBy('products.id', 'DESC')
                                                 ->get();
